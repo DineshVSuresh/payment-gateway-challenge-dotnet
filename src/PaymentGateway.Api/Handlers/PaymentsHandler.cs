@@ -97,9 +97,6 @@ public class PaymentsHandler : IPaymentsHandler
                     _paymentsRepository.Add(payment);
                     _logger.LogInformation("Payment {PaymentId} stored with status {Status}", payment.Id, payment.Status);
 
-                    //// Before returning, redact the card number to only include the last four digits, for security reasons. We can still return the last four digits in the response.
-                    //payment.CardNumber = request.CardNumber[^4..];
-
                     return new CreatePaymentResult.Success(ToResponse(payment));
 
                 default:
@@ -112,6 +109,7 @@ public class PaymentsHandler : IPaymentsHandler
     {
         Id = payment.Id,
         Status = payment.Status,
+        // Before returning, redact the card number to only include the last four digits, for security reasons. We can still return the last four digits in the response.
         CardNumberLastFour = payment.CardNumber[^4..],
         ExpiryMonth = payment.ExpiryMonth,
         ExpiryYear = payment.ExpiryYear,

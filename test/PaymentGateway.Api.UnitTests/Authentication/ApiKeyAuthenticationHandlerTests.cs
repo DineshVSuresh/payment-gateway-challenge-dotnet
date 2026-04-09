@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Encodings.Web;
 
 using AwesomeAssertions;
 
@@ -10,9 +9,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 using PaymentGateway.Api.Authentication;
 
