@@ -32,10 +32,13 @@ public static class Registrations
 
                     logger.LogWarning("Payment request validation failed: {Errors}", errors);
 
-                    return new UnprocessableEntityObjectResult(new ValidationProblemDetails(context.ModelState)
+                    var problemDetails = new ValidationProblemDetails(context.ModelState)
                     {
-                        Status = StatusCodes.Status422UnprocessableEntity
-                    });
+                        Status = StatusCodes.Status422UnprocessableEntity,
+                    };
+                    problemDetails.Extensions["paymentStatus"] = Models.PaymentStatus.Rejected;
+
+                    return new UnprocessableEntityObjectResult(problemDetails);
                 };
             });
 

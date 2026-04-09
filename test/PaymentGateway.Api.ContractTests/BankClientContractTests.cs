@@ -1,12 +1,8 @@
 using System.Text.Json;
-
 using AwesomeAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
-
 using PaymentGateway.Api.Models.Bank;
 using PaymentGateway.Api.Services;
-
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
