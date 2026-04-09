@@ -14,7 +14,7 @@ public class BankClient : IBankClient
         _logger = logger;
     }
 
-    public async Task<BankPaymentResponse?> SendAsync(BankPaymentRequest request)
+    public async Task<BankPaymentResponse?> SendAsync(BankPaymentRequest request, CancellationToken cancellationToken = default)
     {
         using (_logger.BeginScope(new Dictionary<string, object>
         {
@@ -27,7 +27,7 @@ public class BankClient : IBankClient
 
             try
             {
-                var response = await _httpClient.PostAsJsonAsync("/payments", request);
+                var response = await _httpClient.PostAsJsonAsync("/payments", request, cancellationToken);
 
                 _logger.LogInformation("Bank responded with status {StatusCode}", (int)response.StatusCode);
 
@@ -37,16 +37,21 @@ public class BankClient : IBankClient
                     return null;
                 }
 
-                return await response.Content.ReadFromJsonAsync<BankPaymentResponse>();
+                return await response.Content.ReadFromJsonAsync<BankPaymentResponse>(cancellationToken);
             }
-            catch (HttpRequestException ex)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _logger.LogError(ex, "HTTP error communicating with bank. StatusCode: {StatusCode}", ex.StatusCode);
+                _logger.LogWarning("Bank request was cancelled");
                 return null;
             }
             catch (TaskCanceledException ex)
             {
                 _logger.LogError(ex, "Request to bank timed out");
+                return null;
+            }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogError(ex, "HTTP error communicating with bank. StatusCode: {StatusCode}", ex.StatusCode);
                 return null;
             }
         }

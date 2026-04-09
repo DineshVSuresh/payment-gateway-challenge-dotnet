@@ -1,11 +1,14 @@
 using AwesomeAssertions;
+
 using Microsoft.Extensions.Logging.Abstractions;
+
 using Moq;
+
 using PaymentGateway.Api.Handlers;
 using PaymentGateway.Api.Models;
+using PaymentGateway.Api.Models.Api;
 using PaymentGateway.Api.Models.Bank;
-using PaymentGateway.Api.Models.Requests;
-using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Models.Entities;
 using PaymentGateway.Api.Services;
 
 namespace PaymentGateway.Api.UnitTests.Handlers;
@@ -27,7 +30,7 @@ public class PaymentsHandlerTests
     {
         var bankClientMock = new Mock<IBankClient>();
         bankClientMock
-            .Setup(b => b.SendAsync(It.IsAny<BankPaymentRequest>()))
+            .Setup(b => b.SendAsync(It.IsAny<BankPaymentRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(bankResponse);
 
         var repo = new PaymentsRepository();
@@ -79,7 +82,7 @@ public class PaymentsHandlerTests
 
         var result = await handler.CreatePaymentAsync(ValidRequest);
 
-        result!.CardNumberLastFour.Should().Be(8877);
+        result!.CardNumberLastFour.Should().Be("8877");
     }
 
     [Fact]
@@ -158,7 +161,8 @@ public class PaymentsHandlerTests
         await handler.CreatePaymentAsync(ValidRequest);
 
         bankClientMock.Verify(b => b.SendAsync(
-            It.Is<BankPaymentRequest>(r => r.CardNumber == ValidRequest.CardNumber)),
+            It.Is<BankPaymentRequest>(r => r.CardNumber == ValidRequest.CardNumber),
+            It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -171,7 +175,8 @@ public class PaymentsHandlerTests
 
         // ExpiryMonth = 1, ExpiryYear = 2030 → "01/2030"
         bankClientMock.Verify(b => b.SendAsync(
-            It.Is<BankPaymentRequest>(r => r.ExpiryDate == "01/2030")),
+            It.Is<BankPaymentRequest>(r => r.ExpiryDate == "01/2030"),
+            It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -186,7 +191,8 @@ public class PaymentsHandlerTests
             It.Is<BankPaymentRequest>(r =>
                 r.Currency == ValidRequest.Currency &&
                 r.Amount == ValidRequest.Amount &&
-                r.Cvv == ValidRequest.Cvv)),
+                r.Cvv == ValidRequest.Cvv),
+            It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -196,7 +202,7 @@ public class PaymentsHandlerTests
     public async Task GetPaymentAsync_WhenPaymentExists_ReturnsIt()
     {
         var (handler, repo, _) = Build(null);
-        var payment = new PostPaymentResponse { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
+        var payment = new Payment { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
         repo.Add(payment);
 
         var result = await handler.GetPaymentAsync(payment.Id);

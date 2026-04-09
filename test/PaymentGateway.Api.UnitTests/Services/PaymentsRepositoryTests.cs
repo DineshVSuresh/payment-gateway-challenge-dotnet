@@ -1,6 +1,6 @@
 using AwesomeAssertions;
 using PaymentGateway.Api.Models;
-using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Models.Entities;
 using PaymentGateway.Api.Services;
 
 namespace PaymentGateway.Api.UnitTests.Services;
@@ -13,7 +13,7 @@ public class PaymentsRepositoryTests
     public void Get_WhenPaymentExists_ReturnsIt()
     {
         var repo = new PaymentsRepository();
-        var payment = new PostPaymentResponse { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
+        var payment = new Payment { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
         repo.Add(payment);
 
         repo.Get(payment.Id).Should().Be(payment);
@@ -31,7 +31,7 @@ public class PaymentsRepositoryTests
     public void Get_WhenIdDoesNotMatchAnyStored_ReturnsNull()
     {
         var repo = new PaymentsRepository();
-        repo.Add(new PostPaymentResponse { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 });
+        repo.Add(new Payment { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 });
 
         repo.Get(Guid.NewGuid()).Should().BeNull();
     }
@@ -42,8 +42,8 @@ public class PaymentsRepositoryTests
     public void Add_MultiplePayments_EachIsRetrievableById()
     {
         var repo = new PaymentsRepository();
-        var p1 = new PostPaymentResponse { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
-        var p2 = new PostPaymentResponse { Id = Guid.NewGuid(), Currency = "USD", Amount = 200 };
+        var p1 = new Payment { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
+        var p2 = new Payment { Id = Guid.NewGuid(), Currency = "USD", Amount = 200 };
 
         repo.Add(p1);
         repo.Add(p2);
@@ -56,11 +56,11 @@ public class PaymentsRepositoryTests
     public void Add_PreservesAllFields()
     {
         var repo = new PaymentsRepository();
-        var payment = new PostPaymentResponse
+        var payment = new Payment
         {
             Id = Guid.NewGuid(),
             Status = PaymentStatus.Authorized,
-            CardNumberLastFour = 8877,
+            CardNumberLastFour = "8877",
             ExpiryMonth = 6,
             ExpiryYear = 2030,
             Currency = "GBP",
@@ -72,7 +72,7 @@ public class PaymentsRepositoryTests
 
         retrieved.Should().NotBeNull();
         retrieved!.Status.Should().Be(payment.Status);
-        retrieved.CardNumberLastFour.Should().Be(payment.CardNumberLastFour);
+        retrieved!.CardNumberLastFour.Should().Be(payment.CardNumberLastFour);
         retrieved.ExpiryMonth.Should().Be(payment.ExpiryMonth);
         retrieved.ExpiryYear.Should().Be(payment.ExpiryYear);
         retrieved.Currency.Should().Be(payment.Currency);

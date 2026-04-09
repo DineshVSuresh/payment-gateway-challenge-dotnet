@@ -1,5 +1,6 @@
 using AwesomeAssertions;
-using PaymentGateway.Api.Models.Requests;
+
+using PaymentGateway.Api.Models.Api;
 using PaymentGateway.Api.Validators;
 
 namespace PaymentGateway.Api.UnitTests.Validators;

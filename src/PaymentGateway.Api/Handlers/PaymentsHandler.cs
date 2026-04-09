@@ -1,7 +1,7 @@
 using PaymentGateway.Api.Models;
+using PaymentGateway.Api.Models.Api;
 using PaymentGateway.Api.Models.Bank;
-using PaymentGateway.Api.Models.Requests;
-using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Models.Entities;
 using PaymentGateway.Api.Services;
 
 namespace PaymentGateway.Api.Handlers;
@@ -19,7 +19,7 @@ public class PaymentsHandler : IPaymentsHandler
         _logger = logger;
     }
 
-    public Task<PostPaymentResponse?> GetPaymentAsync(Guid id)
+    public Task<PaymentResponse?> GetPaymentAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using (_logger.BeginScope(new Dictionary<string, object> { ["PaymentId"] = id }))
         {
@@ -28,15 +28,17 @@ public class PaymentsHandler : IPaymentsHandler
             var payment = _paymentsRepository.Get(id);
 
             if (payment is null)
+            {
                 _logger.LogWarning("Payment not found");
-            else
-                _logger.LogInformation("Payment retrieved successfully");
+                return Task.FromResult<PaymentResponse?>(null);
+            }
 
-            return Task.FromResult(payment);
+            _logger.LogInformation("Payment retrieved successfully");
+            return Task.FromResult<PaymentResponse?>(ToResponse(payment));
         }
     }
 
-    public async Task<PostPaymentResponse?> CreatePaymentAsync(PaymentRequest request)
+    public async Task<PaymentResponse?> CreatePaymentAsync(PaymentRequest request, CancellationToken cancellationToken = default)
     {
         using (_logger.BeginScope(new Dictionary<string, object>
         {
@@ -56,7 +58,7 @@ public class PaymentsHandler : IPaymentsHandler
                 Cvv = request.Cvv
             };
 
-            var bankResponse = await _bankClient.SendAsync(bankRequest);
+            var bankResponse = await _bankClient.SendAsync(bankRequest, cancellationToken);
 
             if (bankResponse is null)
             {
@@ -64,13 +66,11 @@ public class PaymentsHandler : IPaymentsHandler
                 return null;
             }
 
-            var status = bankResponse.Authorized ? PaymentStatus.Authorized : PaymentStatus.Declined;
-
-            var payment = new PostPaymentResponse
+            var payment = new Payment
             {
                 Id = Guid.NewGuid(),
-                Status = status,
-                CardNumberLastFour = int.Parse(request.CardNumber[^4..]),
+                Status = bankResponse.Authorized ? PaymentStatus.Authorized : PaymentStatus.Declined,
+                CardNumberLastFour = request.CardNumber[^4..],
                 ExpiryMonth = request.ExpiryMonth,
                 ExpiryYear = request.ExpiryYear,
                 Currency = request.Currency,
@@ -80,7 +80,18 @@ public class PaymentsHandler : IPaymentsHandler
             _paymentsRepository.Add(payment);
             _logger.LogInformation("Payment {PaymentId} stored successfully with status {Status}", payment.Id, payment.Status);
 
-            return payment;
+            return ToResponse(payment);
         }
     }
+
+    private static PaymentResponse ToResponse(Payment payment) => new()
+    {
+        Id = payment.Id,
+        Status = payment.Status,
+        CardNumberLastFour = payment.CardNumberLastFour,
+        ExpiryMonth = payment.ExpiryMonth,
+        ExpiryYear = payment.ExpiryYear,
+        Currency = payment.Currency,
+        Amount = payment.Amount
+    };
 }

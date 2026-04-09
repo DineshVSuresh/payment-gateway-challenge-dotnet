@@ -1,10 +1,9 @@
-﻿using PaymentGateway.Api.Models.Requests;
-using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Models.Api;
 
 namespace PaymentGateway.Api.Handlers;
 
 public interface IPaymentsHandler
 {
-    Task<PostPaymentResponse?> CreatePaymentAsync(PaymentRequest request);
-    Task<PostPaymentResponse?> GetPaymentAsync(Guid id);
+    Task<PaymentResponse?> CreatePaymentAsync(PaymentRequest request, CancellationToken cancellationToken = default);
+    Task<PaymentResponse?> GetPaymentAsync(Guid id, CancellationToken cancellationToken = default);
 }

@@ -1,5 +1,6 @@
 using FluentValidation;
-using PaymentGateway.Api.Models.Requests;
+
+using PaymentGateway.Api.Models.Api;
 
 namespace PaymentGateway.Api.Validators;
 
@@ -35,7 +36,7 @@ public class PaymentRequestValidator : AbstractValidator<PaymentRequest>
 
         RuleFor(x => x.Amount)
             .NotEmpty().WithMessage("Amount is required.")
-            .GreaterThan(0).WithMessage("Amount must be greater than zero.");
+            .GreaterThan(0).WithMessage("Amount must be greater than zero. Amount is in minor currency units (e.g. 1050 = $10.50).");
 
         RuleFor(x => x.Cvv)
             .NotEmpty().WithMessage("CVV is required.")

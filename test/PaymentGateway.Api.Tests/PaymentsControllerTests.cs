@@ -1,13 +1,15 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
+
 using AwesomeAssertions;
+
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 using PaymentGateway.Api.Models;
+using PaymentGateway.Api.Models.Api;
 using PaymentGateway.Api.Models.Bank;
-using PaymentGateway.Api.Models.Requests;
-using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Models.Entities;
 using PaymentGateway.Api.Services;
 
 namespace PaymentGateway.Api.Tests;
@@ -21,7 +23,7 @@ public class FakeBankClient : IBankClient
         _response = response;
     }
 
-    public Task<BankPaymentResponse?> SendAsync(BankPaymentRequest request) =>
+    public Task<BankPaymentResponse?> SendAsync(BankPaymentRequest request, CancellationToken cancellationToken = default) =>
         Task.FromResult(_response);
 }
 
@@ -57,7 +59,7 @@ public class PaymentsControllerTests
 
         // Act
         var response = await client.PostAsJsonAsync("/api/Payments", ValidRequest);
-        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>();
+        var paymentResponse = await response.Content.ReadFromJsonAsync<PaymentResponse>();
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -79,7 +81,7 @@ public class PaymentsControllerTests
 
         // Act
         var response = await client.PostAsJsonAsync("/api/Payments", ValidRequest);
-        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>();
+        var paymentResponse = await response.Content.ReadFromJsonAsync<PaymentResponse>();
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -104,13 +106,13 @@ public class PaymentsControllerTests
     public async Task RetrievesAPaymentSuccessfully()
     {
         // Arrange
-        var payment = new PostPaymentResponse
+        var payment = new Payment
         {
             Id = Guid.NewGuid(),
             ExpiryYear = 2027,
             ExpiryMonth = 6,
             Amount = 500,
-            CardNumberLastFour = 1234,
+            CardNumberLastFour = "1234",
             Currency = "GBP"
         };
 
@@ -127,7 +129,7 @@ public class PaymentsControllerTests
 
         // Act
         var response = await client.GetAsync($"/api/Payments/{payment.Id}");
-        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>();
+        var paymentResponse = await response.Content.ReadFromJsonAsync<PaymentResponse>();
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -147,10 +149,10 @@ public class PaymentsControllerTests
 
         // Act
         var response = await client.PostAsJsonAsync("/api/Payments", ValidRequest);
-        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>();
+        var paymentResponse = await response.Content.ReadFromJsonAsync<PaymentResponse>();
 
         // Assert
-        paymentResponse!.CardNumberLastFour.Should().Be(8877);
+        paymentResponse!.CardNumberLastFour.Should().Be("8877");
     }
 
     [Fact]
@@ -162,14 +164,14 @@ public class PaymentsControllerTests
 
         // Act
         var response = await client.PostAsJsonAsync("/api/Payments", ValidRequest);
-        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>();
+        var paymentResponse = await response.Content.ReadFromJsonAsync<PaymentResponse>();
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         paymentResponse.Should().NotBeNull();
         paymentResponse!.Id.Should().NotBeEmpty();
         paymentResponse.Status.Should().Be(PaymentStatus.Declined);
-        paymentResponse.CardNumberLastFour.Should().Be(8877);
+        paymentResponse.CardNumberLastFour.Should().Be("8877");
         paymentResponse.Currency.Should().Be(ValidRequest.Currency);
         paymentResponse.Amount.Should().Be(ValidRequest.Amount);
         paymentResponse.ExpiryMonth.Should().Be(ValidRequest.ExpiryMonth);
@@ -185,11 +187,11 @@ public class PaymentsControllerTests
 
         // Act — create
         var createResponse = await client.PostAsJsonAsync("/api/Payments", ValidRequest);
-        var created = await createResponse.Content.ReadFromJsonAsync<PostPaymentResponse>();
+        var created = await createResponse.Content.ReadFromJsonAsync<PaymentResponse>();
 
         // Act — retrieve
         var getResponse = await client.GetAsync($"/api/Payments/{created!.Id}");
-        var retrieved = await getResponse.Content.ReadFromJsonAsync<PostPaymentResponse>();
+        var retrieved = await getResponse.Content.ReadFromJsonAsync<PaymentResponse>();
 
         // Assert
         getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -361,11 +363,11 @@ public class PaymentsControllerTests
     public async Task GetPayment_ReturnsAllFields()
     {
         // Arrange
-        var payment = new PostPaymentResponse
+        var payment = new Payment
         {
             Id = Guid.NewGuid(),
             Status = PaymentStatus.Authorized,
-            CardNumberLastFour = 8877,
+            CardNumberLastFour = "8877",
             ExpiryMonth = 6,
             ExpiryYear = 2030,
             Amount = 500,
@@ -381,7 +383,7 @@ public class PaymentsControllerTests
 
         // Act
         var response = await client.GetAsync($"/api/Payments/{payment.Id}");
-        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>();
+        var paymentResponse = await response.Content.ReadFromJsonAsync<PaymentResponse>();
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);

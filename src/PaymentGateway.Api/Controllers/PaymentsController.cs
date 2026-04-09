@@ -1,8 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 
 using PaymentGateway.Api.Handlers;
-using PaymentGateway.Api.Models.Requests;
-using PaymentGateway.Api.Models.Responses;
+using PaymentGateway.Api.Models.Api;
 
 namespace PaymentGateway.Api.Controllers;
 
@@ -18,9 +17,9 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<ActionResult<PostPaymentResponse>> CreatePaymentAsync([FromBody] PaymentRequest paymentsRequest)
+    public async Task<ActionResult<PaymentResponse>> CreatePaymentAsync([FromBody] PaymentRequest paymentsRequest, CancellationToken cancellationToken)
     {
-        var payment = await _paymentsHandler.CreatePaymentAsync(paymentsRequest);
+        var payment = await _paymentsHandler.CreatePaymentAsync(paymentsRequest, cancellationToken);
 
         if (payment is null)
             return StatusCode(StatusCodes.Status502BadGateway, "Payment could not be processed. The bank is unavailable.");
@@ -29,9 +28,9 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<PostPaymentResponse>> GetPaymentAsync(Guid id)
+    public async Task<ActionResult<PaymentResponse>> GetPaymentAsync(Guid id, CancellationToken cancellationToken)
     {
-        var payment = await _paymentsHandler.GetPaymentAsync(id);
+        var payment = await _paymentsHandler.GetPaymentAsync(id, cancellationToken);
         return payment is null ? NotFound() : Ok(payment);
     }
 }

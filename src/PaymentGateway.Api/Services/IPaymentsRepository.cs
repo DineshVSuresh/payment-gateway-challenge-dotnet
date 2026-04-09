@@ -1,11 +1,12 @@
-﻿using PaymentGateway.Api.Models.Responses;
+﻿using PaymentGateway.Api.Models.Api;
+using PaymentGateway.Api.Models.Entities;
 
 namespace PaymentGateway.Api.Services
 {
     public interface IPaymentsRepository
     {
-        void Add(PostPaymentResponse payment);
+        void Add(Payment payment);
 
-        PostPaymentResponse Get(Guid id);
+        Payment Get(Guid id);
     }
 }
