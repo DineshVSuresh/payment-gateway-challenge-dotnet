@@ -10,46 +10,77 @@ public class PaymentsHandler : IPaymentsHandler
 {
     private readonly IBankClient _bankClient;
     private readonly PaymentsRepository _paymentsRepository;
+    private readonly ILogger<PaymentsHandler> _logger;
 
-    public PaymentsHandler(IBankClient bankClient, PaymentsRepository paymentsRepository)
+    public PaymentsHandler(IBankClient bankClient, PaymentsRepository paymentsRepository, ILogger<PaymentsHandler> logger)
     {
         _bankClient = bankClient;
         _paymentsRepository = paymentsRepository;
+        _logger = logger;
     }
 
-    public async Task<PostPaymentResponse?> CreatePaymentAsync(PostPaymentRequest request)
+    public PostPaymentResponse? GetPaymentAsync(Guid id)
     {
-        var bankRequest = new BankPaymentRequest
+        using (_logger.BeginScope(new Dictionary<string, object> { ["PaymentId"] = id }))
         {
-            CardNumber = request.CardNumberLastFour.ToString(),
-            ExpiryDate = $"{request.ExpiryMonth:D2}/{request.ExpiryYear}",
-            Currency = request.Currency,
-            Amount = request.Amount,
-            Cvv = request.Cvv.ToString()
-        };
+            _logger.LogInformation("Retrieving payment");
 
-        var bankResponse = await _bankClient.SendAsync(bankRequest);
+            var payment = _paymentsRepository.Get(id);
 
-        var status = bankResponse switch
+            if (payment is null)
+                _logger.LogWarning("Payment not found");
+            else
+                _logger.LogInformation("Payment retrieved successfully");
+
+            return payment;
+        }
+    }
+
+    public async Task<PostPaymentResponse?> CreatePaymentAsync(PaymentRequest request)
+    {
+        using (_logger.BeginScope(new Dictionary<string, object>
         {
-            { Authorized: true } => PaymentStatus.Authorized,
-            { Authorized: false } => PaymentStatus.Declined,
-            null => PaymentStatus.Rejected
-        };
-
-        var payment = new PostPaymentResponse
+            ["CardLastFour"] = request.CardNumber[^4..],
+            ["Currency"] = request.Currency,
+            ["Amount"] = request.Amount
+        }))
         {
-            Id = Guid.NewGuid(),
-            Status = status,
-            CardNumberLastFour = request.CardNumberLastFour % 10000,
-            ExpiryMonth = request.ExpiryMonth,
-            ExpiryYear = request.ExpiryYear,
-            Currency = request.Currency,
-            Amount = request.Amount
-        };
+            _logger.LogInformation("Processing payment");
 
-        _paymentsRepository.Add(payment);
+            var bankRequest = new BankPaymentRequest
+            {
+                CardNumber = request.CardNumber,
+                ExpiryDate = $"{request.ExpiryMonth:D2}/{request.ExpiryYear}",
+                Currency = request.Currency,
+                Amount = request.Amount,
+                Cvv = request.Cvv
+            };
 
-        return payment;
+            var bankResponse = await _bankClient.SendAsync(bankRequest);
+
+            if (bankResponse is null)
+            {
+                _logger.LogError("Payment processing failed — bank unavailable");
+                return null;
+            }
+
+            var status = bankResponse.Authorized ? PaymentStatus.Authorized : PaymentStatus.Declined;
+
+            var payment = new PostPaymentResponse
+            {
+                Id = Guid.NewGuid(),
+                Status = status,
+                CardNumberLastFour = int.Parse(request.CardNumber[^4..]),
+                ExpiryMonth = request.ExpiryMonth,
+                ExpiryYear = request.ExpiryYear,
+                Currency = request.Currency,
+                Amount = request.Amount
+            };
+
+            _paymentsRepository.Add(payment);
+            _logger.LogInformation("Payment {PaymentId} stored successfully with status {Status}", payment.Id, payment.Status);
+
+            return payment;
+        }
     }
 }

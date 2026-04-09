@@ -5,5 +5,6 @@ namespace PaymentGateway.Api.Handlers;
 
 public interface IPaymentsHandler
 {
-    Task<PostPaymentResponse?> CreatePaymentAsync(PostPaymentRequest request);
+    Task<PostPaymentResponse?> CreatePaymentAsync(PaymentRequest request);
+    PostPaymentResponse? GetPaymentAsync(Guid id);
 }

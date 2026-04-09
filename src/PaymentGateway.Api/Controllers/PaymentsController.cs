@@ -1,48 +1,37 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 
 using PaymentGateway.Api.Handlers;
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
-using PaymentGateway.Api.Services;
 
 namespace PaymentGateway.Api.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class PaymentsController : Controller
+public class PaymentsController : ControllerBase
 {
-    private readonly PaymentsRepository _paymentsRepository;
     private readonly IPaymentsHandler _paymentsHandler;
 
-    public PaymentsController(PaymentsRepository paymentsRepository, IPaymentsHandler paymentsHandler)
+    public PaymentsController(IPaymentsHandler paymentsHandler)
     {
-        _paymentsRepository = paymentsRepository;
         _paymentsHandler = paymentsHandler;
     }
 
     [HttpPost]
-    public async Task<ActionResult<PostPaymentResponse?>> CreatePaymentAsync([FromBody] PostPaymentRequest paymentsRequest)
+    public async Task<ActionResult<PostPaymentResponse>> CreatePaymentAsync([FromBody] PaymentRequest paymentsRequest)
     {
         var payment = await _paymentsHandler.CreatePaymentAsync(paymentsRequest);
 
         if (payment is null)
-        {
-            return new NotFoundResult();
-        }
+            return StatusCode(StatusCodes.Status502BadGateway, "Payment could not be processed. The bank is unavailable.");
 
-        return new OkObjectResult(payment);
+        return Ok(payment);
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<PostPaymentResponse?>> GetPaymentAsync(Guid id)
+    public ActionResult<PostPaymentResponse> GetPaymentAsync(Guid id)
     {
-        var payment = _paymentsRepository.Get(id);
-
-        if(payment is null)
-        {
-            return new NotFoundResult();
-        }
-
-        return new OkObjectResult(payment);
+        var payment = _paymentsHandler.GetPaymentAsync(id);
+        return payment is null ? NotFound() : Ok(payment);
     }
 }
