@@ -1,4 +1,3 @@
-using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
 
 namespace PaymentGateway.Api.Middleware;
@@ -20,6 +19,13 @@ public class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (OperationCanceledException)
+        {
+            // Client disconnected — nothing to respond to, not an application error
+            _logger.LogInformation("Request cancelled by client on {Method} {Path}",
+                context.Request.Method,
+                context.Request.Path);
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex,
@@ -28,6 +34,12 @@ public class ExceptionHandlingMiddleware
                 context.Request.Path,
                 context.TraceIdentifier);
 
+            if (context.Response.HasStarted)
+            {
+                _logger.LogWarning("Response has already started, cannot write error response");
+                return;
+            }
+
             await WriteErrorResponseAsync(context);
         }
     }
@@ -35,16 +47,16 @@ public class ExceptionHandlingMiddleware
     private static async Task WriteErrorResponseAsync(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        context.Response.ContentType = MediaTypeNames.Application.Json;
 
         var problem = new ProblemDetails
         {
             Status = StatusCodes.Status500InternalServerError,
             Title = "An unexpected error occurred.",
             Detail = "An internal server error has occurred. Please try again later.",
-            Instance = context.Request.Path
+            Instance = context.Request.Path,
+            Extensions = { ["traceId"] = context.TraceIdentifier }
         };
 
-        await context.Response.WriteAsJsonAsync(problem);
+        await context.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json");
     }
 }

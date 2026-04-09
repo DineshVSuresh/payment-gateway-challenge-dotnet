@@ -4,5 +4,5 @@ namespace PaymentGateway.Api.Services;
 
 public interface IBankClient
 {
-    Task<BankPaymentResponse?> SendAsync(BankPaymentRequest request, CancellationToken cancellationToken = default);
+    Task<BankClientResult> SendAsync(BankPaymentRequest request, CancellationToken cancellationToken = default);
 }

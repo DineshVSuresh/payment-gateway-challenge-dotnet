@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using PaymentGateway.Api.Models.Bank;
 
 namespace PaymentGateway.Api.Services;
@@ -14,7 +13,7 @@ public class BankClient : IBankClient
         _logger = logger;
     }
 
-    public async Task<BankPaymentResponse?> SendAsync(BankPaymentRequest request, CancellationToken cancellationToken = default)
+    public async Task<BankClientResult> SendAsync(BankPaymentRequest request, CancellationToken cancellationToken = default)
     {
         using (_logger.BeginScope(new Dictionary<string, object>
         {
@@ -34,25 +33,26 @@ public class BankClient : IBankClient
                 if (!response.IsSuccessStatusCode)
                 {
                     _logger.LogWarning("Bank returned non-success status {StatusCode}", (int)response.StatusCode);
-                    return null;
+                    return new BankClientResult.Unavailable();
                 }
 
-                return await response.Content.ReadFromJsonAsync<BankPaymentResponse>(cancellationToken);
+                var bankResponse = await response.Content.ReadFromJsonAsync<BankPaymentResponse>(cancellationToken);
+                return new BankClientResult.Success(bankResponse!);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning("Bank request was cancelled");
-                return null;
+                // Propagate — the caller (or ASP.NET Core) handles cancellation, not us.
+                throw;
             }
             catch (TaskCanceledException ex)
             {
                 _logger.LogError(ex, "Request to bank timed out");
-                return null;
+                return new BankClientResult.TimedOut();
             }
             catch (HttpRequestException ex)
             {
                 _logger.LogError(ex, "HTTP error communicating with bank. StatusCode: {StatusCode}", ex.StatusCode);
-                return null;
+                return new BankClientResult.Unavailable();
             }
         }
     }

@@ -5,7 +5,7 @@ using PaymentGateway.Api.Models.Api;
 
 namespace PaymentGateway.Api.Controllers;
 
-[Route("api/[controller]")]
+[Route("api/payments")]
 [ApiController]
 public class PaymentsController : ControllerBase
 {
@@ -16,21 +16,34 @@ public class PaymentsController : ControllerBase
         _paymentsHandler = paymentsHandler;
     }
 
-    [HttpPost]
-    public async Task<ActionResult<PaymentResponse>> CreatePaymentAsync([FromBody] PaymentRequest paymentsRequest, CancellationToken cancellationToken)
+    [HttpPost(Name = "CreatePayment")]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status504GatewayTimeout)]
+    public async Task<ActionResult<PaymentResponse>> CreatePaymentAsync(PaymentRequest paymentsRequest, CancellationToken cancellationToken)
     {
-        var payment = await _paymentsHandler.CreatePaymentAsync(paymentsRequest, cancellationToken);
+        var result = await _paymentsHandler.CreatePaymentAsync(paymentsRequest, cancellationToken);
 
-        if (payment is null)
-            return StatusCode(StatusCodes.Status502BadGateway, "Payment could not be processed. The bank is unavailable.");
-
-        return Ok(payment);
+        return result.ToActionResult(this);
     }
 
-    [HttpGet("{id:guid}")]
-    public async Task<ActionResult<PaymentResponse>> GetPaymentAsync(Guid id, CancellationToken cancellationToken)
+    [HttpGet("{id}", Name = "GetPayment")]
+    [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PaymentResponse>> GetPaymentAsync(string id, CancellationToken cancellationToken)
     {
-        var payment = await _paymentsHandler.GetPaymentAsync(id, cancellationToken);
-        return payment is null ? NotFound() : Ok(payment);
+        if (!Guid.TryParse(id, out var paymentId))
+        {
+            return Problem(
+                title: "Bad Request",
+                detail: $"'{id}' is not a valid payment ID.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var result = await _paymentsHandler.GetPaymentAsync(paymentId, cancellationToken);
+
+        return result.ToActionResult(this, paymentId);
     }
 }

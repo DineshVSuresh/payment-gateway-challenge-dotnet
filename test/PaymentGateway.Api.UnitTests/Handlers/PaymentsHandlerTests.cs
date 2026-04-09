@@ -26,12 +26,12 @@ public class PaymentsHandlerTests
     };
 
     private static (PaymentsHandler handler, PaymentsRepository repo, Mock<IBankClient> bankClientMock) Build(
-        BankPaymentResponse? bankResponse)
+        BankClientResult bankResult)
     {
         var bankClientMock = new Mock<IBankClient>();
         bankClientMock
             .Setup(b => b.SendAsync(It.IsAny<BankPaymentRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(bankResponse);
+            .ReturnsAsync(bankResult);
 
         var repo = new PaymentsRepository();
         var handler = new PaymentsHandler(bankClientMock.Object, repo, NullLogger<PaymentsHandler>.Instance);
@@ -39,38 +39,54 @@ public class PaymentsHandlerTests
         return (handler, repo, bankClientMock);
     }
 
+    private static BankClientResult Authorized() =>
+        new BankClientResult.Success(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+
+    private static BankClientResult Declined() =>
+        new BankClientResult.Success(new BankPaymentResponse { Authorized = false, AuthorizationCode = "" });
+
     // ── CreatePaymentAsync — status mapping ───────────────────────────────────
 
     [Fact]
     public async Task CreatePaymentAsync_WhenBankAuthorizes_ReturnsAuthorizedPayment()
     {
-        var (handler, _, _) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, _) = Build(Authorized());
 
         var result = await handler.CreatePaymentAsync(ValidRequest);
 
-        result.Should().NotBeNull();
-        result!.Status.Should().Be(PaymentStatus.Authorized);
+        var success = result.Should().BeOfType<CreatePaymentResult.Success>().Subject;
+        success.Payment.Status.Should().Be(PaymentStatus.Authorized);
     }
 
     [Fact]
     public async Task CreatePaymentAsync_WhenBankDeclines_ReturnsDeclinedPayment()
     {
-        var (handler, _, _) = Build(new BankPaymentResponse { Authorized = false, AuthorizationCode = "" });
+        var (handler, _, _) = Build(Declined());
 
         var result = await handler.CreatePaymentAsync(ValidRequest);
 
-        result.Should().NotBeNull();
-        result!.Status.Should().Be(PaymentStatus.Declined);
+        var success = result.Should().BeOfType<CreatePaymentResult.Success>().Subject;
+        success.Payment.Status.Should().Be(PaymentStatus.Declined);
     }
 
     [Fact]
-    public async Task CreatePaymentAsync_WhenBankUnavailable_ReturnsNull()
+    public async Task CreatePaymentAsync_WhenBankUnavailable_ReturnsBankUnavailable()
     {
-        var (handler, _, _) = Build(null);
+        var (handler, _, _) = Build(new BankClientResult.Unavailable());
 
         var result = await handler.CreatePaymentAsync(ValidRequest);
 
-        result.Should().BeNull();
+        result.Should().BeOfType<CreatePaymentResult.BankUnavailable>();
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_WhenBankTimedOut_ReturnsBankTimedOut()
+    {
+        var (handler, _, _) = Build(new BankClientResult.TimedOut());
+
+        var result = await handler.CreatePaymentAsync(ValidRequest);
+
+        result.Should().BeOfType<CreatePaymentResult.BankTimedOut>();
     }
 
     // ── CreatePaymentAsync — response fields ──────────────────────────────────
@@ -78,45 +94,56 @@ public class PaymentsHandlerTests
     [Fact]
     public async Task CreatePaymentAsync_ReturnsCorrectLastFourDigits()
     {
-        var (handler, _, _) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, _) = Build(Authorized());
 
-        var result = await handler.CreatePaymentAsync(ValidRequest);
+        var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
 
-        result!.CardNumberLastFour.Should().Be("8877");
+        result.Payment.CardNumberLastFour.Should().Be("8877");
     }
 
     [Fact]
     public async Task CreatePaymentAsync_MapsRequestFieldsToResponse()
     {
-        var (handler, _, _) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, _) = Build(Authorized());
 
-        var result = await handler.CreatePaymentAsync(ValidRequest);
+        var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
 
-        result!.ExpiryMonth.Should().Be(ValidRequest.ExpiryMonth);
-        result.ExpiryYear.Should().Be(ValidRequest.ExpiryYear);
-        result.Currency.Should().Be(ValidRequest.Currency);
-        result.Amount.Should().Be(ValidRequest.Amount);
+        result.Payment.ExpiryMonth.Should().Be(ValidRequest.ExpiryMonth);
+        result.Payment.ExpiryYear.Should().Be(ValidRequest.ExpiryYear);
+        result.Payment.Currency.Should().Be(ValidRequest.Currency);
+        result.Payment.Amount.Should().Be(ValidRequest.Amount);
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_WhenCardNumberIs14Digits_ExtractsCorrectLastFour()
+    {
+        var (handler, _, _) = Build(Authorized());
+        var request = ValidRequest with { CardNumber = "12345678901234" }; // minimum length
+
+        var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(request);
+
+        result.Payment.CardNumberLastFour.Should().Be("1234");
     }
 
     [Fact]
     public async Task CreatePaymentAsync_AssignsNonEmptyId()
     {
-        var (handler, _, _) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, _) = Build(Authorized());
 
-        var result = await handler.CreatePaymentAsync(ValidRequest);
+        var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
 
-        result!.Id.Should().NotBeEmpty();
+        result.Payment.Id.Should().NotBeEmpty();
     }
 
     [Fact]
     public async Task CreatePaymentAsync_EachCall_AssignsUniqueId()
     {
-        var (handler, _, _) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, _) = Build(Authorized());
 
-        var r1 = await handler.CreatePaymentAsync(ValidRequest);
-        var r2 = await handler.CreatePaymentAsync(ValidRequest);
+        var r1 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
+        var r2 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
 
-        r1!.Id.Should().NotBe(r2!.Id);
+        r1.Payment.Id.Should().NotBe(r2.Payment.Id);
     }
 
     // ── CreatePaymentAsync — storage ──────────────────────────────────────────
@@ -124,27 +151,37 @@ public class PaymentsHandlerTests
     [Fact]
     public async Task CreatePaymentAsync_WhenAuthorized_StoresPaymentInRepository()
     {
-        var (handler, repo, _) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, repo, _) = Build(Authorized());
 
-        var result = await handler.CreatePaymentAsync(ValidRequest);
+        var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
 
-        repo.Get(result!.Id).Should().NotBeNull();
+        repo.Get(result.Payment.Id).Should().NotBeNull();
     }
 
     [Fact]
     public async Task CreatePaymentAsync_WhenDeclined_StoresPaymentInRepository()
     {
-        var (handler, repo, _) = Build(new BankPaymentResponse { Authorized = false, AuthorizationCode = "" });
+        var (handler, repo, _) = Build(Declined());
 
-        var result = await handler.CreatePaymentAsync(ValidRequest);
+        var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
 
-        repo.Get(result!.Id).Should().NotBeNull();
+        repo.Get(result.Payment.Id).Should().NotBeNull();
     }
 
     [Fact]
     public async Task CreatePaymentAsync_WhenBankUnavailable_DoesNotStoreAnything()
     {
-        var (handler, repo, _) = Build(null);
+        var (handler, repo, _) = Build(new BankClientResult.Unavailable());
+
+        await handler.CreatePaymentAsync(ValidRequest);
+
+        repo.Payments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_WhenBankTimedOut_DoesNotStoreAnything()
+    {
+        var (handler, repo, _) = Build(new BankClientResult.TimedOut());
 
         await handler.CreatePaymentAsync(ValidRequest);
 
@@ -156,7 +193,7 @@ public class PaymentsHandlerTests
     [Fact]
     public async Task CreatePaymentAsync_SendsCorrectCardNumberToBank()
     {
-        var (handler, _, bankClientMock) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, bankClientMock) = Build(Authorized());
 
         await handler.CreatePaymentAsync(ValidRequest);
 
@@ -169,7 +206,7 @@ public class PaymentsHandlerTests
     [Fact]
     public async Task CreatePaymentAsync_FormatsExpiryDateAsMmSlashYyyy()
     {
-        var (handler, _, bankClientMock) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, bankClientMock) = Build(Authorized());
 
         await handler.CreatePaymentAsync(ValidRequest);
 
@@ -183,7 +220,7 @@ public class PaymentsHandlerTests
     [Fact]
     public async Task CreatePaymentAsync_SendsCorrectCurrencyAmountAndCvvToBank()
     {
-        var (handler, _, bankClientMock) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, bankClientMock) = Build(Authorized());
 
         await handler.CreatePaymentAsync(ValidRequest);
 
@@ -201,37 +238,37 @@ public class PaymentsHandlerTests
     [Fact]
     public async Task GetPaymentAsync_WhenPaymentExists_ReturnsIt()
     {
-        var (handler, repo, _) = Build(null);
+        var (handler, repo, _) = Build(new BankClientResult.Unavailable());
         var payment = new Payment { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
         repo.Add(payment);
 
         var result = await handler.GetPaymentAsync(payment.Id);
 
-        result.Should().NotBeNull();
-        result!.Id.Should().Be(payment.Id);
+        var found = result.Should().BeOfType<GetPaymentResult.Found>().Subject;
+        found.Payment.Id.Should().Be(payment.Id);
     }
 
     [Fact]
-    public async Task GetPaymentAsync_WhenPaymentNotFound_ReturnsNull()
+    public async Task GetPaymentAsync_WhenPaymentNotFound_ReturnsNotFound()
     {
-        var (handler, _, _) = Build(null);
+        var (handler, _, _) = Build(new BankClientResult.Unavailable());
 
         var result = await handler.GetPaymentAsync(Guid.NewGuid());
 
-        result.Should().BeNull();
+        result.Should().BeOfType<GetPaymentResult.NotFound>();
     }
 
     [Fact]
     public async Task GetPaymentAsync_AfterCreate_ReturnsStoredPayment()
     {
-        var (handler, _, _) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
+        var (handler, _, _) = Build(Authorized());
 
-        var created = await handler.CreatePaymentAsync(ValidRequest);
-        var retrieved = await handler.GetPaymentAsync(created!.Id);
+        var created = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
+        var result = await handler.GetPaymentAsync(created.Payment.Id);
 
-        retrieved.Should().NotBeNull();
-        retrieved!.Id.Should().Be(created.Id);
-        retrieved.Status.Should().Be(created.Status);
-        retrieved.CardNumberLastFour.Should().Be(created.CardNumberLastFour);
+        var found = result.Should().BeOfType<GetPaymentResult.Found>().Subject;
+        found.Payment.Id.Should().Be(created.Payment.Id);
+        found.Payment.Status.Should().Be(created.Payment.Status);
+        found.Payment.CardNumberLastFour.Should().Be(created.Payment.CardNumberLastFour);
     }
 }

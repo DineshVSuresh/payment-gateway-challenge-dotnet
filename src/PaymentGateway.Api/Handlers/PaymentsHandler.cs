@@ -19,7 +19,7 @@ public class PaymentsHandler : IPaymentsHandler
         _logger = logger;
     }
 
-    public Task<PaymentResponse?> GetPaymentAsync(Guid id, CancellationToken cancellationToken = default)
+    public Task<GetPaymentResult> GetPaymentAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using (_logger.BeginScope(new Dictionary<string, object> { ["PaymentId"] = id }))
         {
@@ -30,15 +30,15 @@ public class PaymentsHandler : IPaymentsHandler
             if (payment is null)
             {
                 _logger.LogWarning("Payment not found");
-                return Task.FromResult<PaymentResponse?>(null);
+                return Task.FromResult<GetPaymentResult>(new GetPaymentResult.NotFound());
             }
 
             _logger.LogInformation("Payment retrieved successfully");
-            return Task.FromResult<PaymentResponse?>(ToResponse(payment));
+            return Task.FromResult<GetPaymentResult>(new GetPaymentResult.Found(ToResponse(payment)));
         }
     }
 
-    public async Task<PaymentResponse?> CreatePaymentAsync(PaymentRequest request, CancellationToken cancellationToken = default)
+    public async Task<CreatePaymentResult> CreatePaymentAsync(PaymentRequest request, CancellationToken cancellationToken = default)
     {
         using (_logger.BeginScope(new Dictionary<string, object>
         {
@@ -58,29 +58,38 @@ public class PaymentsHandler : IPaymentsHandler
                 Cvv = request.Cvv
             };
 
-            var bankResponse = await _bankClient.SendAsync(bankRequest, cancellationToken);
+            var bankResult = await _bankClient.SendAsync(bankRequest, cancellationToken);
 
-            if (bankResponse is null)
+            switch (bankResult)
             {
-                _logger.LogError("Payment processing failed — bank unavailable");
-                return null;
+                case BankClientResult.TimedOut:
+                    _logger.LogError("Payment processing failed — bank timed out");
+                    return new CreatePaymentResult.BankTimedOut();
+
+                case BankClientResult.Unavailable:
+                    _logger.LogError("Payment processing failed — bank unavailable");
+                    return new CreatePaymentResult.BankUnavailable();
+
+                case BankClientResult.Success success:
+                    var payment = new Payment
+                    {
+                        Id = Guid.NewGuid(),
+                        Status = success.Response.Authorized ? PaymentStatus.Authorized : PaymentStatus.Declined,
+                        CardNumberLastFour = request.CardNumber[^4..],
+                        ExpiryMonth = request.ExpiryMonth,
+                        ExpiryYear = request.ExpiryYear,
+                        Currency = request.Currency,
+                        Amount = request.Amount
+                    };
+
+                    _paymentsRepository.Add(payment);
+                    _logger.LogInformation("Payment {PaymentId} stored with status {Status}", payment.Id, payment.Status);
+
+                    return new CreatePaymentResult.Success(ToResponse(payment));
+
+                default:
+                    throw new InvalidOperationException($"Unhandled bank result type: {bankResult.GetType().Name}");
             }
-
-            var payment = new Payment
-            {
-                Id = Guid.NewGuid(),
-                Status = bankResponse.Authorized ? PaymentStatus.Authorized : PaymentStatus.Declined,
-                CardNumberLastFour = request.CardNumber[^4..],
-                ExpiryMonth = request.ExpiryMonth,
-                ExpiryYear = request.ExpiryYear,
-                Currency = request.Currency,
-                Amount = request.Amount
-            };
-
-            _paymentsRepository.Add(payment);
-            _logger.LogInformation("Payment {PaymentId} stored successfully with status {Status}", payment.Id, payment.Status);
-
-            return ToResponse(payment);
         }
     }
 
