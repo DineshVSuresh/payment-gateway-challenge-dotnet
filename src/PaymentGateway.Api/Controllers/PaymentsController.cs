@@ -29,9 +29,9 @@ public class PaymentsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    public ActionResult<PostPaymentResponse> GetPaymentAsync(Guid id)
+    public async Task<ActionResult<PostPaymentResponse>> GetPaymentAsync(Guid id)
     {
-        var payment = _paymentsHandler.GetPaymentAsync(id);
+        var payment = await _paymentsHandler.GetPaymentAsync(id);
         return payment is null ? NotFound() : Ok(payment);
     }
 }

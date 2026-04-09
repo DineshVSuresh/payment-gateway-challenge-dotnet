@@ -9,17 +9,17 @@ namespace PaymentGateway.Api.Handlers;
 public class PaymentsHandler : IPaymentsHandler
 {
     private readonly IBankClient _bankClient;
-    private readonly PaymentsRepository _paymentsRepository;
+    private readonly IPaymentsRepository _paymentsRepository;
     private readonly ILogger<PaymentsHandler> _logger;
 
-    public PaymentsHandler(IBankClient bankClient, PaymentsRepository paymentsRepository, ILogger<PaymentsHandler> logger)
+    public PaymentsHandler(IBankClient bankClient, IPaymentsRepository paymentsRepository, ILogger<PaymentsHandler> logger)
     {
         _bankClient = bankClient;
         _paymentsRepository = paymentsRepository;
         _logger = logger;
     }
 
-    public PostPaymentResponse? GetPaymentAsync(Guid id)
+    public Task<PostPaymentResponse?> GetPaymentAsync(Guid id)
     {
         using (_logger.BeginScope(new Dictionary<string, object> { ["PaymentId"] = id }))
         {
@@ -32,7 +32,7 @@ public class PaymentsHandler : IPaymentsHandler
             else
                 _logger.LogInformation("Payment retrieved successfully");
 
-            return payment;
+            return Task.FromResult(payment);
         }
     }
 

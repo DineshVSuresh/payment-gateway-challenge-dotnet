@@ -193,24 +193,24 @@ public class PaymentsHandlerTests
     // ── GetPaymentAsync ───────────────────────────────────────────────────────
 
     [Fact]
-    public void GetPaymentAsync_WhenPaymentExists_ReturnsIt()
+    public async Task GetPaymentAsync_WhenPaymentExists_ReturnsIt()
     {
         var (handler, repo, _) = Build(null);
         var payment = new PostPaymentResponse { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
         repo.Add(payment);
 
-        var result = handler.GetPaymentAsync(payment.Id);
+        var result = await handler.GetPaymentAsync(payment.Id);
 
         result.Should().NotBeNull();
         result!.Id.Should().Be(payment.Id);
     }
 
     [Fact]
-    public void GetPaymentAsync_WhenPaymentNotFound_ReturnsNull()
+    public async Task GetPaymentAsync_WhenPaymentNotFound_ReturnsNull()
     {
         var (handler, _, _) = Build(null);
 
-        var result = handler.GetPaymentAsync(Guid.NewGuid());
+        var result = await handler.GetPaymentAsync(Guid.NewGuid());
 
         result.Should().BeNull();
     }
@@ -221,7 +221,7 @@ public class PaymentsHandlerTests
         var (handler, _, _) = Build(new BankPaymentResponse { Authorized = true, AuthorizationCode = "auth-123" });
 
         var created = await handler.CreatePaymentAsync(ValidRequest);
-        var retrieved = handler.GetPaymentAsync(created!.Id);
+        var retrieved = await handler.GetPaymentAsync(created!.Id);
 
         retrieved.Should().NotBeNull();
         retrieved!.Id.Should().Be(created.Id);

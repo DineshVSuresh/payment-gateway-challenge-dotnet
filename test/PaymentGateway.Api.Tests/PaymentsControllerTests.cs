@@ -121,7 +121,7 @@ public class PaymentsControllerTests
         var client = webApplicationFactory.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services =>
             {
-                services.AddSingleton(paymentsRepository);
+                services.AddSingleton<IPaymentsRepository>(paymentsRepository);
             }))
             .CreateClient();
 
@@ -376,7 +376,7 @@ public class PaymentsControllerTests
         paymentsRepository.Add(payment);
 
         var client = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton(paymentsRepository)))
+            .WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<IPaymentsRepository>(paymentsRepository)))
             .CreateClient();
 
         // Act

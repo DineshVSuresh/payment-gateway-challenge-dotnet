@@ -38,7 +38,7 @@ public static class Registrations
 
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen();
-        services.AddSingleton<PaymentsRepository>();
+        services.AddSingleton<IPaymentsRepository, PaymentsRepository>();
         services.AddScoped<IPaymentsHandler, PaymentsHandler>();
 
         var bankOptions = configuration
