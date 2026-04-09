@@ -20,6 +20,8 @@ namespace PaymentGateway.Api.Tests;
 
 public class PaymentsControllerTests
 {
+    private const string TestApiKey = "super-secret-api-key-change-me";
+
     private static readonly PaymentRequest ValidRequest = new()
     {
         CardNumber = "22224053432488877",
@@ -31,8 +33,9 @@ public class PaymentsControllerTests
         PaymentDate = DateTimeOffset.UtcNow.AddMinutes(-5)
     };
 
-    private static HttpClient BuildClient(IBankClient bankClient) =>
-        new WebApplicationFactory<Program>()
+    private static HttpClient BuildClient(IBankClient bankClient)
+    {
+        var client = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
                 builder.ConfigureServices(services =>
                 {
@@ -40,14 +43,56 @@ public class PaymentsControllerTests
                 }))
             .CreateClient();
 
-    private static HttpClient BuildClientWithRepository(IPaymentsRepository repository) =>
-        new WebApplicationFactory<Program>()
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+        return client;
+    }
+
+    private static HttpClient BuildClientWithRepository(IPaymentsRepository repository)
+    {
+        var client = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
                 builder.ConfigureServices(services =>
                 {
                     services.AddSingleton(repository);
                 }))
             .CreateClient();
+
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
+        return client;
+    }
+
+    // ── Authentication ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task CreatePayment_WhenNoApiKey_Returns401()
+    {
+        var client = new WebApplicationFactory<Program>().CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/Payments", ValidRequest);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task CreatePayment_WhenInvalidApiKey_Returns401()
+    {
+        var client = new WebApplicationFactory<Program>().CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", "wrong-key");
+
+        var response = await client.PostAsJsonAsync("/api/Payments", ValidRequest);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task GetPayment_WhenNoApiKey_Returns401()
+    {
+        var client = new WebApplicationFactory<Program>().CreateClient();
+
+        var response = await client.GetAsync($"/api/Payments/{Guid.NewGuid()}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
 
     // ── POST — happy path ─────────────────────────────────────────────────────
 
@@ -374,6 +419,7 @@ public class PaymentsControllerTests
     {
         var id = Guid.NewGuid();
         var client = new WebApplicationFactory<Program>().CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
 
         var response = await client.GetAsync($"/api/Payments/{id}");
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
@@ -388,6 +434,7 @@ public class PaymentsControllerTests
     public async Task GetPayment_WhenIdIsNotAGuid_Returns400WithProblemDetails()
     {
         var client = new WebApplicationFactory<Program>().CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", TestApiKey);
 
         var response = await client.GetAsync("/api/Payments/not-a-guid");
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();

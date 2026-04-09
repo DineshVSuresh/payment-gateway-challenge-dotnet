@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using PaymentGateway.Api.Handlers;
@@ -7,6 +8,7 @@ namespace PaymentGateway.Api.Controllers;
 
 [Route("api/payments")]
 [ApiController]
+[Authorize]
 public class PaymentsController : ControllerBase
 {
     private readonly IPaymentsHandler _paymentsHandler;

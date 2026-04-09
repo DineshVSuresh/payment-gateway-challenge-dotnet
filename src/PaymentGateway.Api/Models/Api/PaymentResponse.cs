@@ -1,8 +1,12 @@
-﻿namespace PaymentGateway.Api.Models.Api;
+﻿using System.Text.Json.Serialization;
+
+namespace PaymentGateway.Api.Models.Api;
 
 public class PaymentResponse
 {
     public Guid Id { get; set; }
+
+    [JsonConverter(typeof(JsonStringEnumConverter))]
     public PaymentStatus Status { get; set; }
     public string CardNumberLastFour { get; set; } = string.Empty;
     public int ExpiryMonth { get; set; }

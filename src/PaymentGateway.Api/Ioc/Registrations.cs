@@ -1,8 +1,11 @@
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Http.Resilience;
+using Microsoft.OpenApi.Models;
 using Polly;
+using PaymentGateway.Api.Authentication;
 using PaymentGateway.Api.Config;
 using PaymentGateway.Api.Controllers;
 using PaymentGateway.Api.Handlers;
@@ -39,8 +42,38 @@ public static class Registrations
         services.AddFluentValidationAutoValidation();
         services.AddValidatorsFromAssemblyContaining<PaymentRequestValidator>();
 
+        services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
+                ApiKeyAuthenticationHandler.SchemeName, null);
+
+        services.AddAuthorization();
+
         services.AddEndpointsApiExplorer();
-        services.AddSwaggerGen();
+        services.AddSwaggerGen(options =>
+        {
+            options.AddSecurityDefinition(ApiKeyAuthenticationHandler.SchemeName, new OpenApiSecurityScheme
+            {
+                Name = ApiKeyAuthenticationHandler.HeaderName,
+                Type = SecuritySchemeType.ApiKey,
+                In = ParameterLocation.Header,
+                Description = "Enter your API key"
+            });
+
+            options.AddSecurityRequirement(new OpenApiSecurityRequirement
+            {
+                {
+                    new OpenApiSecurityScheme
+                    {
+                        Reference = new OpenApiReference
+                        {
+                            Type = ReferenceType.SecurityScheme,
+                            Id = ApiKeyAuthenticationHandler.SchemeName
+                        }
+                    },
+                    Array.Empty<string>()
+                }
+            });
+        });
         services.AddSingleton<IPaymentsRepository, PaymentsRepository>();
         services.AddScoped<IPaymentsHandler, PaymentsHandler>();
 
