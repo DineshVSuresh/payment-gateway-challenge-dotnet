@@ -27,7 +27,8 @@ public class PaymentsControllerTests
         ExpiryYear = DateTime.UtcNow.Year + 1,
         Currency = "GBP",
         Amount = 100,
-        Cvv = "123"
+        Cvv = "123",
+        PaymentDate = DateTimeOffset.UtcNow.AddMinutes(-5)
     };
 
     private static HttpClient BuildClient(IBankClient bankClient) =>
@@ -336,15 +337,18 @@ public class PaymentsControllerTests
     [Fact]
     public async Task GetPayment_ReturnsAllFields()
     {
+        var paymentDate = DateTimeOffset.UtcNow.AddMinutes(-5);
         var payment = new Payment
         {
             Id = Guid.NewGuid(),
             Status = PaymentStatus.Authorized,
-            CardNumberLastFour = "8877",
+            CardNumber = "8877",
             ExpiryMonth = 6,
             ExpiryYear = 2030,
             Amount = 500,
-            Currency = "GBP"
+            Currency = "GBP",
+            PaymentDate = paymentDate,
+            CreatedAt = DateTimeOffset.UtcNow
         };
 
         var repo = new PaymentsRepository();
@@ -358,7 +362,7 @@ public class PaymentsControllerTests
         paymentResponse.Should().NotBeNull();
         paymentResponse!.Id.Should().Be(payment.Id);
         paymentResponse.Status.Should().Be(payment.Status);
-        paymentResponse.CardNumberLastFour.Should().Be(payment.CardNumberLastFour);
+        paymentResponse.CardNumberLastFour.Should().Be(payment.CardNumber);
         paymentResponse.ExpiryMonth.Should().Be(payment.ExpiryMonth);
         paymentResponse.ExpiryYear.Should().Be(payment.ExpiryYear);
         paymentResponse.Amount.Should().Be(payment.Amount);

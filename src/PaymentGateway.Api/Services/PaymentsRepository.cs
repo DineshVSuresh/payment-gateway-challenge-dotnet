@@ -12,8 +12,16 @@ public class PaymentsRepository : IPaymentsRepository
         Payments.Add(payment);
     }
 
-    public Payment Get(Guid id)
+    public Task<Payment?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return Payments.FirstOrDefault(p => p.Id == id);
+        return Task.FromResult(Payments.FirstOrDefault(p => p.Id == id));
+    }
+
+    public Task<Payment?> FindDuplicateAsync(string cardNumber, int amount, DateTimeOffset paymentDate, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(Payments.FirstOrDefault(p =>
+            p.CardNumber == cardNumber &&
+            p.Amount == amount &&
+            p.PaymentDate == paymentDate));
     }
 }

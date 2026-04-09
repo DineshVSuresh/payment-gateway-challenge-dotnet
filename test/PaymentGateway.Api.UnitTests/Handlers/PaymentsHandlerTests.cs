@@ -22,7 +22,8 @@ public class PaymentsHandlerTests
         ExpiryYear = 2030,
         Currency = "GBP",
         Amount = 100,
-        Cvv = "123"
+        Cvv = "123",
+        PaymentDate = DateTimeOffset.UtcNow.AddMinutes(-5)
     };
 
     private static (PaymentsHandler handler, PaymentsRepository repo, Mock<IBankClient> bankClientMock) Build(
@@ -112,6 +113,7 @@ public class PaymentsHandlerTests
         result.Payment.ExpiryYear.Should().Be(ValidRequest.ExpiryYear);
         result.Payment.Currency.Should().Be(ValidRequest.Currency);
         result.Payment.Amount.Should().Be(ValidRequest.Amount);
+        result.Payment.PaymentDate.Should().Be(ValidRequest.PaymentDate);
     }
 
     [Fact]
@@ -126,6 +128,18 @@ public class PaymentsHandlerTests
     }
 
     [Fact]
+    public async Task CreatePaymentAsync_SetsCreatedAtToApproximatelyNow()
+    {
+        var (handler, _, _) = Build(Authorized());
+        var before = DateTimeOffset.UtcNow;
+
+        var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
+
+        result.Payment.CreatedAt.Should().BeOnOrAfter(before);
+        result.Payment.CreatedAt.Should().BeOnOrBefore(DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
     public async Task CreatePaymentAsync_AssignsNonEmptyId()
     {
         var (handler, _, _) = Build(Authorized());
@@ -136,12 +150,14 @@ public class PaymentsHandlerTests
     }
 
     [Fact]
-    public async Task CreatePaymentAsync_EachCall_AssignsUniqueId()
+    public async Task CreatePaymentAsync_WhenRequestsHaveDifferentPaymentDates_AssignsUniqueIds()
     {
         var (handler, _, _) = Build(Authorized());
+        var r1Request = ValidRequest with { PaymentDate = DateTimeOffset.UtcNow.AddMinutes(-10) };
+        var r2Request = ValidRequest with { PaymentDate = DateTimeOffset.UtcNow.AddMinutes(-5) };
 
-        var r1 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
-        var r2 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
+        var r1 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(r1Request);
+        var r2 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(r2Request);
 
         r1.Payment.Id.Should().NotBe(r2.Payment.Id);
     }
@@ -155,7 +171,7 @@ public class PaymentsHandlerTests
 
         var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
 
-        repo.Get(result.Payment.Id).Should().NotBeNull();
+        (await repo.GetAsync(result.Payment.Id)).Should().NotBeNull();
     }
 
     [Fact]
@@ -165,7 +181,7 @@ public class PaymentsHandlerTests
 
         var result = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
 
-        repo.Get(result.Payment.Id).Should().NotBeNull();
+        (await repo.GetAsync(result.Payment.Id)).Should().NotBeNull();
     }
 
     [Fact]
@@ -186,6 +202,52 @@ public class PaymentsHandlerTests
         await handler.CreatePaymentAsync(ValidRequest);
 
         repo.Payments.Should().BeEmpty();
+    }
+
+    // ── CreatePaymentAsync — idempotency ─────────────────────────────────────
+
+    [Fact]
+    public async Task CreatePaymentAsync_WhenDuplicateRequest_ReturnsSamePaymentId()
+    {
+        var (handler, _, _) = Build(Authorized());
+
+        var r1 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
+        var r2 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
+
+        r2.Payment.Id.Should().Be(r1.Payment.Id);
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_WhenDuplicateRequest_DoesNotCallBankAgain()
+    {
+        var (handler, _, bankClientMock) = Build(Authorized());
+
+        await handler.CreatePaymentAsync(ValidRequest);
+        await handler.CreatePaymentAsync(ValidRequest);
+
+        bankClientMock.Verify(b => b.SendAsync(It.IsAny<BankPaymentRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_WhenAmountDiffers_CreatesNewPayment()
+    {
+        var (handler, _, _) = Build(Authorized());
+
+        var r1 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
+        var r2 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest with { Amount = 999 });
+
+        r2.Payment.Id.Should().NotBe(r1.Payment.Id);
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_WhenPaymentDateDiffers_CreatesNewPayment()
+    {
+        var (handler, _, _) = Build(Authorized());
+
+        var r1 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest);
+        var r2 = (CreatePaymentResult.Success) await handler.CreatePaymentAsync(ValidRequest with { PaymentDate = ValidRequest.PaymentDate.AddMinutes(-1) });
+
+        r2.Payment.Id.Should().NotBe(r1.Payment.Id);
     }
 
     // ── CreatePaymentAsync — bank request ─────────────────────────────────────
@@ -239,7 +301,18 @@ public class PaymentsHandlerTests
     public async Task GetPaymentAsync_WhenPaymentExists_ReturnsIt()
     {
         var (handler, repo, _) = Build(new BankClientResult.Unavailable());
-        var payment = new Payment { Id = Guid.NewGuid(), Currency = "GBP", Amount = 100 };
+        var payment = new Payment
+        {
+            Id = Guid.NewGuid(),
+            Status = PaymentStatus.Authorized,
+            CardNumber = "8877",
+            ExpiryMonth = 6,
+            ExpiryYear = 2030,
+            Currency = "GBP",
+            Amount = 100,
+            PaymentDate = DateTimeOffset.UtcNow.AddMinutes(-5),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
         repo.Add(payment);
 
         var result = await handler.GetPaymentAsync(payment.Id);

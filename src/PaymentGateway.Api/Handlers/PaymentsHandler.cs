@@ -19,22 +19,22 @@ public class PaymentsHandler : IPaymentsHandler
         _logger = logger;
     }
 
-    public Task<GetPaymentResult> GetPaymentAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<GetPaymentResult> GetPaymentAsync(Guid id, CancellationToken cancellationToken = default)
     {
         using (_logger.BeginScope(new Dictionary<string, object> { ["PaymentId"] = id }))
         {
             _logger.LogInformation("Retrieving payment");
 
-            var payment = _paymentsRepository.Get(id);
+            var payment = await _paymentsRepository.GetAsync(id, cancellationToken);
 
             if (payment is null)
             {
                 _logger.LogWarning("Payment not found");
-                return Task.FromResult<GetPaymentResult>(new GetPaymentResult.NotFound());
+                return new GetPaymentResult.NotFound();
             }
 
             _logger.LogInformation("Payment retrieved successfully");
-            return Task.FromResult<GetPaymentResult>(new GetPaymentResult.Found(ToResponse(payment)));
+            return new GetPaymentResult.Found(ToResponse(payment));
         }
     }
 
@@ -48,6 +48,16 @@ public class PaymentsHandler : IPaymentsHandler
         }))
         {
             _logger.LogInformation("Processing payment");
+
+            // Basic idempotency check: if a payment with the same card, amount and payment date already exists, return it instead of creating a new one.
+            var existing = await _paymentsRepository.FindDuplicateAsync(
+                request.CardNumber, request.Amount, request.PaymentDate, cancellationToken);
+
+            if (existing is not null)
+            {
+                _logger.LogInformation("Duplicate payment detected, returning existing payment {PaymentId}", existing.Id);
+                return new CreatePaymentResult.Success(ToResponse(existing));
+            }
 
             var bankRequest = new BankPaymentRequest
             {
@@ -75,15 +85,20 @@ public class PaymentsHandler : IPaymentsHandler
                     {
                         Id = Guid.NewGuid(),
                         Status = success.Response.Authorized ? PaymentStatus.Authorized : PaymentStatus.Declined,
-                        CardNumberLastFour = request.CardNumber[^4..],
+                        CardNumber = request.CardNumber,
                         ExpiryMonth = request.ExpiryMonth,
                         ExpiryYear = request.ExpiryYear,
                         Currency = request.Currency,
-                        Amount = request.Amount
+                        Amount = request.Amount,
+                        PaymentDate = request.PaymentDate,
+                        CreatedAt = DateTimeOffset.UtcNow
                     };
 
                     _paymentsRepository.Add(payment);
                     _logger.LogInformation("Payment {PaymentId} stored with status {Status}", payment.Id, payment.Status);
+
+                    //// Before returning, redact the card number to only include the last four digits, for security reasons. We can still return the last four digits in the response.
+                    //payment.CardNumber = request.CardNumber[^4..];
 
                     return new CreatePaymentResult.Success(ToResponse(payment));
 
@@ -97,10 +112,12 @@ public class PaymentsHandler : IPaymentsHandler
     {
         Id = payment.Id,
         Status = payment.Status,
-        CardNumberLastFour = payment.CardNumberLastFour,
+        CardNumberLastFour = payment.CardNumber[^4..],
         ExpiryMonth = payment.ExpiryMonth,
         ExpiryYear = payment.ExpiryYear,
         Currency = payment.Currency,
-        Amount = payment.Amount
+        Amount = payment.Amount,
+        PaymentDate = payment.PaymentDate,
+        CreatedAt = payment.CreatedAt
     };
 }

@@ -42,5 +42,9 @@ public class PaymentRequestValidator : AbstractValidator<PaymentRequest>
             .NotEmpty().WithMessage("CVV is required.")
             .Length(3, 4).WithMessage("CVV must be 3 or 4 characters long.")
             .Matches(@"^\d+$").WithMessage("CVV must only contain numeric characters.");
+
+        RuleFor(x => x.PaymentDate)
+            .NotEqual(default(DateTimeOffset)).WithMessage("Payment date is required.")
+            .LessThanOrEqualTo(_ => DateTimeOffset.UtcNow).WithMessage("Payment date cannot be in the future.");
     }
 }

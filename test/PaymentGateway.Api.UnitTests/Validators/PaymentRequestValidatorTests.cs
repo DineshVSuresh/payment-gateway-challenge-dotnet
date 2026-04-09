@@ -17,7 +17,8 @@ public class PaymentRequestValidatorTests
         ExpiryYear = DateTime.UtcNow.Year + 1,
         Currency = "GBP",
         Amount = 100,
-        Cvv = "123"
+        Cvv = "123",
+        PaymentDate = DateTimeOffset.UtcNow.AddMinutes(-5)
     };
 
     // ── Full valid request ────────────────────────────────────────────────────
@@ -209,6 +210,31 @@ public class PaymentRequestValidatorTests
         var result = _validator.Validate(ValidRequest with { Cvv = cvv });
         result.IsValid.Should().BeFalse();
         result.Errors.Should().Contain(e => e.PropertyName == "Cvv");
+    }
+
+    // ── Payment date ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public void PaymentDate_WhenInPast_IsValid()
+    {
+        var result = _validator.Validate(ValidRequest with { PaymentDate = DateTimeOffset.UtcNow.AddDays(-1) });
+        result.IsValid.Should().BeTrue();
+    }
+
+    [Fact]
+    public void PaymentDate_WhenDefault_FailsWithPaymentDateError()
+    {
+        var result = _validator.Validate(ValidRequest with { PaymentDate = default });
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == "PaymentDate");
+    }
+
+    [Fact]
+    public void PaymentDate_WhenInFuture_FailsWithPaymentDateError()
+    {
+        var result = _validator.Validate(ValidRequest with { PaymentDate = DateTimeOffset.UtcNow.AddDays(1) });
+        result.IsValid.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.PropertyName == "PaymentDate");
     }
 
     // ── Multiple errors ───────────────────────────────────────────────────────

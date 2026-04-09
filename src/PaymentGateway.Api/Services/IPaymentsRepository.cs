@@ -7,6 +7,8 @@ namespace PaymentGateway.Api.Services
     {
         void Add(Payment payment);
 
-        Payment Get(Guid id);
+        Task<Payment?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+        Task<Payment?> FindDuplicateAsync(string cardNumber, int amount, DateTimeOffset paymentDate, CancellationToken cancellationToken = default);
     }
 }

@@ -11,4 +11,8 @@ public record PaymentRequest
     /// </summary>
     public int Amount { get; set; }
     public string Cvv { get; set; } = string.Empty;
+    /// <summary>
+    /// The date and time the payment was made by the cardholder.
+    /// </summary>
+    public DateTimeOffset PaymentDate { get; set; }
 }
